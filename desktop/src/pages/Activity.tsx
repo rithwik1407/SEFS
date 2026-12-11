@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from "framer-motion";
 import { useMemo, useState } from "react";
 import { api, useResource, type ActivityEvent } from "../api";
 
@@ -30,13 +31,17 @@ export default function ActivityPage({ version, live, onSelect }: Props) {
         {(["all", "user", "system", "error"] as Filter[]).map((f) => (
           <button key={f} role="radio" aria-checked={filter === f} className={filter === f ? "on" : ""}
             onClick={() => setFilter(f)}>
-            {f === "all" ? "Everything" : f === "user" ? "Your changes" : f === "system" ? "SEFS changes" : "Problems"}
+            {filter === f && <motion.span layoutId="seg-pill" className="seg-pill" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
+            <span className="seg-label">{f === "all" ? "Everything" : f === "user" ? "Your changes" : f === "system" ? "SEFS changes" : "Problems"}</span>
           </button>
         ))}
       </div>
-      <ul className="feed">
-        {events.map((e) => (
-          <li key={e.id} className={`${e.source} ${e.kind}`}>
+      <ul className="feed timeline">
+        <AnimatePresence initial={false}>
+        {events.slice(0, 300).map((e) => (
+          <motion.li key={e.id} className={`${e.source} ${e.kind}`} layout
+            initial={{ opacity: 0, x: -16, backgroundColor: "var(--flash)" }}
+            animate={{ opacity: 1, x: 0, backgroundColor: "rgba(0,0,0,0)" }} transition={{ duration: 0.5 }}>
             <span className="kind">{LABEL[e.kind] ?? e.kind}</span>
             <span className="msg">
               {e.file_id ? <button className="link" onClick={() => onSelect(e.file_id!)}>{e.message}</button> : e.message}
@@ -45,8 +50,9 @@ export default function ActivityPage({ version, live, onSelect }: Props) {
               )}
             </span>
             <time dateTime={e.created_at}>{new Date(e.created_at).toLocaleTimeString()}</time>
-          </li>
+          </motion.li>
         ))}
+        </AnimatePresence>
         {events.length === 0 && <li className="muted">Nothing to show.</li>}
       </ul>
     </section>

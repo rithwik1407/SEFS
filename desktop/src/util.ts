@@ -1,18 +1,22 @@
 import type { FolderInfo } from "./api";
+import type { Theme } from "./theme";
 
-// Muted, distinguishable hues that read on the fog background (checked for
-// >= 3:1 contrast against #EEF1F4 as dots and region outlines).
-const HUES = ["#3D6FD8", "#C9772F", "#23927A", "#AE4C86", "#6F8A1F", "#7E62C9", "#BF4B44", "#2F8FB8",
-  "#9A7B2E", "#5C6FA8"];
-export const FALLBACK_HUE = "#8C98A6";
+// One hue per semantic folder, used everywhere (map, lists, orb). Day hues are
+// deeper to read on fog paper; night hues are lighter to glow on deep navy.
+const HUES: Record<Theme, string[]> = {
+  day: ["#3D6FD8", "#C9772F", "#23927A", "#AE4C86", "#6F8A1F", "#7E62C9", "#BF4B44", "#2F8FB8", "#9A7B2E", "#5C6FA8"],
+  night: ["#7FA2FF", "#F3A35C", "#4FD1AE", "#E07BBA", "#B5D24A", "#A98BFF", "#FF7A70", "#5CC4F0", "#E3C25F", "#93A6E8"],
+};
+const FALLBACK: Record<Theme, string> = { day: "#8C98A6", night: "#7D8DA1" };
 
-export function folderColors(folders: Pick<FolderInfo, "id" | "is_fallback">[]): Map<number, string> {
+export function folderColors(folders: Pick<FolderInfo, "id" | "is_fallback">[], theme: Theme): Map<number, string> {
   const m = new Map<number, string>();
   const ordered = [...folders].sort((a, b) => a.id - b.id);
   let i = 0;
-  for (const f of ordered) m.set(f.id, f.is_fallback ? FALLBACK_HUE : HUES[i++ % HUES.length]);
+  for (const f of ordered) m.set(f.id, f.is_fallback ? FALLBACK[theme] : HUES[theme][i++ % HUES[theme].length]);
   return m;
 }
+export const fallbackHue = (theme: Theme) => FALLBACK[theme];
 
 export const pct = (v: number, digits = 0) => `${(v * 100).toFixed(digits)}%`;
 
@@ -38,3 +42,6 @@ export function entropyWords(e: number): string {
   if (e < 0.6) return "getting messy";
   return "disordered";
 }
+
+export const prefersReducedMotion = () =>
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;

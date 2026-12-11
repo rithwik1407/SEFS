@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import { useState } from "react";
 import { api, useResource } from "../api";
 import { bytes, pct } from "../util";
@@ -38,7 +39,9 @@ export default function Inspector({ fileId, version, onClose, onSelect, onChange
   const w = why.data;
 
   return (
-    <aside className="inspector" aria-label="Document details">
+    <motion.aside className="inspector" aria-label="Document details"
+      initial={{ x: 380, opacity: 0, rotateY: -12 }} animate={{ x: 0, opacity: 1, rotateY: 0 }}
+      exit={{ x: 380, opacity: 0, rotateY: -12 }} transition={{ type: "spring", stiffness: 260, damping: 30 }}>
       <div className="insp-head">
         <h2 title={f?.path}>{f?.name ?? "Loading…"}</h2>
         <button className="icon-btn" onClick={onClose} aria-label="Close details"><CloseIcon /></button>
@@ -66,7 +69,7 @@ export default function Inspector({ fileId, version, onClose, onSelect, onChange
                   <p>{w.summary}</p>
                   {!w.pinned && w.folder && (
                     <div className="fitbar" aria-label={`Fit ${pct(w.similarity)}, confidence ${w.confidence}`}>
-                      <div className="fitbar-track"><div className="fitbar-fill" style={{ width: pct(Math.max(0, w.similarity)) }} /></div>
+                      <div className="fitbar-track"><motion.div className="fitbar-fill" initial={{ width: 0 }} animate={{ width: pct(Math.max(0, w.similarity)) }} transition={{ duration: 0.8, ease: "easeOut" }} /></div>
                       <span>{w.confidence} confidence</span>
                     </div>
                   )}
@@ -134,6 +137,6 @@ export default function Inspector({ fileId, version, onClose, onSelect, onChange
           )}
         </div>
       )}
-    </aside>
+    </motion.aside>
   );
 }

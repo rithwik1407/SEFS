@@ -13,8 +13,12 @@ declare global {
   }
 }
 
+// Served by the engine itself -> same origin. Vite dev server (5173) -> engine on 8765.
+const sameOrigin = window.location.protocol.startsWith("http") && window.location.port !== "5173";
 const API_BASE: string =
-  window.sefs?.apiBase ?? (import.meta.env.VITE_SEFS_API as string | undefined) ?? "http://127.0.0.1:8765";
+  window.sefs?.apiBase ??
+  (import.meta.env.VITE_SEFS_API as string | undefined) ??
+  (sameOrigin ? window.location.origin : "http://127.0.0.1:8765");
 const TOKEN: string = window.sefs?.token ?? (import.meta.env.VITE_SEFS_TOKEN as string | undefined) ?? "";
 
 export type FileNode = {
@@ -39,6 +43,7 @@ export type FileNode = {
   pinned: boolean;
   x: number;
   y: number;
+  z: number;
   processed_at: string | null;
 };
 
@@ -60,6 +65,7 @@ export type FolderInfo = {
   file_count: number;
   x?: number;
   y?: number;
+  z?: number;
 };
 
 export type Graph = {
@@ -275,6 +281,26 @@ export function useResource<T>(load: () => Promise<T>, deps: unknown[] = []) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick]);
   return { data, error, reload: () => setTick((t) => t + 1) };
+}
+
+export type UploadResult = { name: string; path?: string; size?: number; status: "saved" | "rejected"; error?: string };
+
+/** Upload with progress (fetch has no upload progress, XHR does). */
+export function uploadFiles(files: File[], onProgress: (fraction: number) => void): Promise<UploadResult[]> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    files.forEach((f) => form.append("files", f, f.name));
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", API_BASE + "/api/upload");
+    if (TOKEN) xhr.setRequestHeader("X-SEFS-Token", TOKEN);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText).files);
+      else reject(new ApiError(xhr.status, xhr.responseText || xhr.statusText));
+    };
+    xhr.onerror = () => reject(new ApiError(0, "Could not reach the SEFS engine"));
+    xhr.send(form);
+  });
 }
 
 export const canPickFolder = () => Boolean(window.sefs?.pickFolder);

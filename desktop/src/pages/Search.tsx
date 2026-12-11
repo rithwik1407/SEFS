@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { api, type SearchResult } from "../api";
 import { pct } from "../util";
@@ -53,20 +54,24 @@ export default function SearchPage({ onSelect }: { onSelect: (id: number) => voi
       )}
       {err && <p className="error-text">{err}</p>}
       {results && results.length === 0 && <p className="muted">No document is close to that. Try describing it differently.</p>}
-      <ol className="results">
+      <motion.ol className="results" key={results ? results.map((r) => r.id).join() : "none"} initial="hide" animate="show"
+        variants={{ show: { transition: { staggerChildren: 0.06 } } }}>
         {results?.map((r, i) => (
-          <li key={r.id} className={i === 0 ? "top" : ""}>
+          <motion.li key={r.id} className={i === 0 ? "top" : ""}
+            variants={{ hide: { opacity: 0, y: 14, rotateX: -15 }, show: { opacity: 1, y: 0, rotateX: 0 } }}>
             <button onClick={() => onSelect(r.id)}>
               <div className="r-head">
                 <strong>{r.name}</strong>
                 <span className="score">{pct(Math.min(1, Math.max(0, r.score)))} match</span>
               </div>
               <p className="r-path">{r.folder ?? "Root folder"}{r.page ? `, page ${r.page}` : ""}</p>
+              <div className="score-bar"><motion.b initial={{ width: 0 }} animate={{ width: `${Math.round(Math.min(1, Math.max(0, r.score)) * 100)}%` }}
+                transition={{ duration: 0.6, delay: 0.1 + i * 0.05 }} /></div>
               <p className="r-snippet"><Highlight text={r.snippet} terms={r.matched_terms} /></p>
             </button>
-          </li>
+          </motion.li>
         ))}
-      </ol>
+      </motion.ol>
     </section>
   );
 }
