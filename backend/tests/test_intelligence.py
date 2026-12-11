@@ -135,3 +135,16 @@ def test_projection_shape(corpus):
 
 def test_make_embedder_fallback():
     assert make_embedder("lexical", "x").name == "lexical-tfidf"
+
+
+def test_semantic_layout_separates_folders(corpus):
+    from sefs.intelligence import semantic_layout
+    names, _, _, x = corpus
+    keys = [TOPIC_OF[n] for n in names]
+    pts = semantic_layout(x, keys)
+    assert pts.shape == (len(names), 2)
+    centers = {k: pts[[i for i, kk in enumerate(keys) if kk == k]].mean(axis=0) for k in set(keys)}
+    # every document is closer to its own folder centre than to any other
+    for i, k in enumerate(keys):
+        own = np.linalg.norm(pts[i] - centers[k])
+        assert all(own <= np.linalg.norm(pts[i] - c) + 1e-9 for c in centers.values())

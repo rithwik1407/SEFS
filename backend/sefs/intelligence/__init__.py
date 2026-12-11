@@ -1,6 +1,6 @@
 from .clustering import (
     FALLBACK, NOISE, AssignmentResult, Placement, assign, assignment_entropy, auto_threshold,
-    cluster_embeddings, match_to_folders, project_2d,
+    cluster_embeddings, match_to_folders, project_2d, semantic_layout,
 )
 from .embedder import (
     Embedder, LexicalEmbedder, LsaEmbedder, TransformerEmbedder, document_vector, from_bytes,
@@ -15,5 +15,6 @@ __all__ = [
     "assignment_entropy", "auto_threshold", "cluster_embeddings", "document_keywords",
     "document_vector", "from_bytes", "keep_existing_name", "l2_normalize",
     "label_groups", "make_embedder", "match_to_folders", "project_2d", "search",
+    "semantic_layout",
     "similar_files", "similarity_edges", "to_bytes",
 ]

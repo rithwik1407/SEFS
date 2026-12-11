@@ -52,7 +52,9 @@ def _snippet(text: str, terms: list[str], width: int = 240) -> str:
     if pos < 0 or len(flat) <= width:
         return flat[:width] + ("…" if len(flat) > width else "")
     start = max(0, pos - width // 3)
-    return ("…" if start else "") + flat[start:start + width] + "…"
+    body = flat[start:start + width]
+    end = "" if start + width >= len(flat) else "…"
+    return ("…" if start else "") + body.rstrip(" .") + end if end else ("…" if start else "") + body
 
 
 def search(index: SemanticIndex, query: str, top_k: int = 10,
@@ -60,8 +62,10 @@ def search(index: SemanticIndex, query: str, top_k: int = 10,
     query = query.strip()
     if not query or not index.file_ids:
         return []
+    from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+
     q = l2_normalize(index.embedder.encode([query]))[0]
-    q_terms = [t.lower() for t in _WORD.findall(query)]
+    q_terms = [t.lower() for t in _WORD.findall(query) if t.lower() not in ENGLISH_STOP_WORDS]
 
     doc_scores = index.doc_matrix @ q if len(index.doc_matrix) else np.zeros(0)
     best_chunk: dict[int, tuple[float, int]] = {}
@@ -88,7 +92,11 @@ def search(index: SemanticIndex, query: str, top_k: int = 10,
             page=index.chunk_pages[ci] if ci >= 0 else None, matched_terms=matched,
         ))
     hits.sort(key=lambda h: -h.score)
-    return [h for h in hits[:top_k] if h.score > 0.05]
+    if not hits:
+        return []
+    # Drop the long tail of weak matches: keep results within reach of the best one.
+    floor = max(0.05, hits[0].score * 0.35)
+    return [h for h in hits[:top_k] if h.score >= floor]
 
 
 def similar_files(index: SemanticIndex, file_id: int, top_k: int = 8) -> list[tuple[int, float]]:

@@ -254,3 +254,84 @@ def project_2d(x: np.ndarray, seed: int = 0) -> np.ndarray:
     span = np.abs(pts).max(axis=0)
     span[span == 0] = 1
     return pts / span
+
+
+def semantic_layout(x: np.ndarray, keys: Sequence[Hashable], seed: int = 0) -> np.ndarray:
+    """Cluster-aware 2D layout for the map.
+
+    Plain PCA of high-dimensional embeddings tends to pile groups on top of
+    each other. Instead: (1) place folder centres with classical MDS on the
+    distances between folder centroids, (2) push centres apart until their
+    discs don't overlap, (3) put each document around its centre using its
+    offset from the centroid projected onto the two main within-group
+    directions. Distances between folders stay meaningful (similar folders end
+    up near each other) while every folder gets its own readable territory.
+    """
+    n = len(x)
+    if n == 0:
+        return np.zeros((0, 2))
+    x = l2_normalize(x)
+    uniq = list(dict.fromkeys(keys))
+    k = len(uniq)
+    idx = {key: [i for i, kk in enumerate(keys) if kk == key] for key in uniq}
+    cents = l2_normalize(np.stack([x[idx[key]].mean(axis=0) for key in uniq]))
+
+    # 1) classical MDS on cosine distance between centroids
+    if k == 1:
+        centers = np.zeros((1, 2))
+    elif k == 2:
+        centers = np.array([[-0.5, 0.0], [0.5, 0.0]])
+    else:
+        d = np.clip(1 - cents @ cents.T, 0, 2)
+        j = np.eye(k) - np.ones((k, k)) / k
+        b = -0.5 * j @ (d ** 2) @ j
+        vals, vecs = np.linalg.eigh(b)
+        order = np.argsort(vals)[::-1][:2]
+        centers = vecs[:, order] * np.sqrt(np.maximum(vals[order], 1e-9))
+        span = np.abs(centers).max() or 1.0
+        centers = centers / span
+
+    # radius of each folder's territory grows with its size
+    radius = np.array([0.08 + 0.05 * np.sqrt(len(idx[key])) for key in uniq])
+
+    # 2) separate overlapping territories
+    rng = np.random.default_rng(seed)
+    for _ in range(200):
+        moved = False
+        for a in range(k):
+            for b_ in range(a + 1, k):
+                delta = centers[b_] - centers[a]
+                dist = float(np.hypot(*delta))
+                need = radius[a] + radius[b_] + 0.3
+                if dist < need:
+                    if dist < 1e-6:
+                        delta = rng.normal(size=2)
+                        dist = float(np.hypot(*delta))
+                    push = (need - dist) / 2 * delta / dist
+                    centers[a] -= push
+                    centers[b_] += push
+                    moved = True
+        if not moved:
+            break
+
+    # 3) documents around their centre
+    out = np.zeros((n, 2))
+    for ci, key in enumerate(uniq):
+        members = idx[key]
+        if len(members) == 1:
+            out[members[0]] = centers[ci]
+            continue
+        off = x[members] - cents[ci]
+        try:
+            _, _, vt = np.linalg.svd(off, full_matrices=False)
+            proj = off @ vt[:2].T
+            if proj.shape[1] < 2:
+                proj = np.hstack([proj, np.zeros((len(members), 1))])
+        except np.linalg.LinAlgError:
+            proj = rng.normal(size=(len(members), 2))
+        m = np.abs(proj).max() or 1.0
+        out[members] = centers[ci] + proj / m * radius[ci]
+
+    span = np.abs(out).max(axis=0)
+    span[span == 0] = 1
+    return out / span
