@@ -27,7 +27,7 @@ from ..db import Event, File, Folder, Operation, Snapshot
 from ..filesystem import to_abs
 from ..intelligence import search as semantic_search
 from ..intelligence import similar_files, similarity_edges
-from ..services import Engine, event_dict
+from ..services import Engine, event_dict, iso
 
 log = logging.getLogger(__name__)
 
@@ -80,7 +80,7 @@ def file_dict(f: File, folders: dict[int, Folder] | None = None) -> dict:
         "misplaced": bool(f.target_folder_id and f.target_folder_id != f.folder_id and not f.pinned),
         "similarity": round(f.folder_similarity, 4), "entropy": round(f.entropy, 4),
         "pinned": f.pinned, "x": f.x, "y": f.y,
-        "processed_at": f.processed_at.isoformat() if f.processed_at else None,
+        "processed_at": iso(f.processed_at),
     }
 
 
@@ -361,7 +361,7 @@ def create_app(settings: Settings | None = None, watch: bool = True) -> FastAPI:
         with eng(request).db.session() as s:
             rows = s.scalars(select(Snapshot).order_by(Snapshot.id.desc()).limit(limit)).all()
             return [{"entropy": r.entropy, "disorder": r.disorder, "files": r.file_count,
-                     "folders": r.folder_count, "at": r.created_at.isoformat()} for r in reversed(rows)]
+                     "folders": r.folder_count, "at": iso(r.created_at)} for r in reversed(rows)]
 
     @app.get("/api/events")
     def events(request: Request, limit: int = Query(100, le=1000), before: int | None = None):
@@ -377,7 +377,7 @@ def create_app(settings: Settings | None = None, watch: bool = True) -> FastAPI:
             rows = s.scalars(select(Operation).order_by(Operation.id.desc()).limit(limit)).all()
             return [{"id": o.id, "batch_id": o.batch_id, "kind": o.kind, "src": o.src, "dst": o.dst,
                      "status": o.status, "error": o.error,
-                     "at": o.created_at.isoformat() if o.created_at else None} for o in rows]
+                     "at": iso(o.created_at)} for o in rows]
 
     # ---------- actions
     @app.get("/api/plan")

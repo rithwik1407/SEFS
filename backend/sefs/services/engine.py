@@ -44,7 +44,7 @@ from ..document.extract import Page
 from ..intelligence import (
     FALLBACK, SemanticIndex, assign, auto_threshold, cluster_embeddings,
     document_keywords, document_vector, from_bytes, keep_existing_name,
-    label_groups, l2_normalize, make_embedder, project_2d, to_bytes,
+    label_groups, l2_normalize, make_embedder, semantic_layout, to_bytes,
 )
 
 log = logging.getLogger(__name__)
@@ -94,7 +94,7 @@ class Engine:
         with self.db.session() as s:
             n = self.organizer.recover(s)
             if n:
-                self._log(s, "recovery", f"resolved {n} interrupted operation(s) from last run")
+                self._log(s, "recovery", f"Finished {n} move{'s' if n != 1 else ''} interrupted when SEFS last closed")
         self._thread = threading.Thread(target=self._run, name="sefs-engine", daemon=True)
         self._thread.start()
         self.submit(self._reconcile, True)
@@ -350,10 +350,10 @@ class Engine:
             # The user put it there on purpose: respect that and stop auto-moving it.
             f.pinned = True
             where = folder.name if folder else (new_parent or "the root folder")
-            self._log(s, "user_move", f"{f.name} moved to {where} by you; pinned there",
+            self._log(s, "user_move", f"You moved {f.name} to {where}. SEFS will leave it there.",
                       source="user", path=dst_rel, old_path=old, file_id=f.id)
         else:
-            self._log(s, "file_renamed", f"{posixpath.basename(old)} renamed to {f.name}",
+            self._log(s, "file_renamed", f"Renamed {posixpath.basename(old)} to {f.name}",
                       source="user", path=dst_rel, old_path=old, file_id=f.id)
 
     def _on_dir_moved(self, src_rel: str, dst_rel: str) -> None:
@@ -369,10 +369,10 @@ class Engine:
                     folder.name = new_name
                     folder.name_locked = True   # user's name wins from now on
                     folder.pending_name = None
-                self._log(s, "folder_renamed", f"folder renamed to {new_name} by you; name kept",
+                self._log(s, "folder_renamed", f"You renamed a folder to \"{new_name}\". SEFS keeps your name.",
                           source="user", path=dst_rel, old_path=src_rel)
             else:
-                self._log(s, "folder_moved", f"folder {src_rel} moved to {dst_rel}",
+                self._log(s, "folder_moved", f"You moved the folder {src_rel} to {dst_rel}",
                           source="user", path=dst_rel, old_path=src_rel)
         self._schedule_recluster()
 
@@ -429,8 +429,8 @@ class Engine:
                 s.add(f)
             f.size, f.mtime, f.sha256 = st.st_size, st.st_mtime, sha
             self._analyze(s, f, path)
-            verb = "added" if is_new else "changed; re-analysed"
-            self._log(s, "file_added" if is_new else "file_modified", f"{f.name} {verb}",
+            msg = f"Added {f.name}" if is_new else f"{f.name} changed, read it again"
+            self._log(s, "file_added" if is_new else "file_modified", msg,
                       source="user", path=rel, file_id=f.id)
         self._schedule_recluster()
 
@@ -512,7 +512,7 @@ class Engine:
                     new.remove(rel)
                     changed = True
             for f in gone.values():
-                self._log(s, "file_deleted", f"{f.name} is gone (found during scan)",
+                self._log(s, "file_deleted", f"{f.name} was deleted while SEFS was not watching",
                           source="user", path=f.rel_path, file_id=f.id)
                 s.delete(f)
                 changed = True
@@ -534,7 +534,7 @@ class Engine:
                     changed = True
             self._deactivate_empty_folders(s)
             if initial:
-                self._log(s, "scan", f"scanned workspace: {len(on_disk)} documents")
+                self._log(s, "scan", f"Scanned the workspace: {len(on_disk)} documents")
         if changed or initial:
             self._schedule_recluster()
 
@@ -623,8 +623,7 @@ class Engine:
                     fo = Folder(name=posixpath.basename(rel), rel_path=rel, active=True)
                     s.add(fo)
                     s.flush()
-                    self._log(s, "folder_created", f"new semantic folder \"{fo.name}\" "
-                              f"({len(groups[key])} documents)", path=rel)
+                    self._log(s, "folder_created", f"Created folder \"{fo.name}\" for {len(groups[key])} related documents", path=rel)
                 else:
                     fo = folders[key]
                     want = safe_folder_name(lab.name)
@@ -643,8 +642,11 @@ class Engine:
                     fo.centroid = to_bytes(res.centroids[key])
                     fo.cohesion = res.cohesion.get(key, 0.0)
 
+            changed = sum(1 for key in key_folder if isinstance(key, tuple))
             for j, i in enumerate(part):
                 p, f = res.placements[j], files[i]
+                if f.target_folder_id != key_folder[p.key].id:
+                    changed += 1
                 f.target_folder_id = key_folder[p.key].id
                 f.folder_similarity = p.similarity
                 f.entropy = p.entropy
@@ -659,7 +661,9 @@ class Engine:
 
             for f, kws in zip(files, document_keywords([f.text for f in files])):
                 f.keywords = ", ".join(kws)
-            for f, (px, py) in zip(files, project_2d(x)):
+            layout_keys = [f.target_folder_id if f.target_folder_id is not None else ("solo", f.id)
+                           for f in files]
+            for f, (px, py) in zip(files, semantic_layout(x, layout_keys)):
                 f.x, f.y = float(px), float(py)
 
             metrics = self._metrics(s)
@@ -667,9 +671,10 @@ class Engine:
                            file_count=metrics["files"], folder_count=metrics["folders"]))
             self.last_recluster = datetime.now(timezone.utc)
             s.flush()
-            self._log(s, "reclustered",
-                      f"analysed {len(files)} documents into {len(key_folder)} semantic groups "
-                      f"(entropy {metrics['entropy']:.2f}, misplaced {metrics['misplaced']})")
+            if changed:
+                self._log(s, "reclustered",
+                          f"Regrouped {len(files)} documents into {len(key_folder)} folders; "
+                          f"{changed} placement{'s' if changed != 1 else ''} changed")
 
         self._broadcast({"type": "graph_changed"})
         if self.settings.auto_organize and not self.settings.dry_run:
@@ -728,7 +733,7 @@ class Engine:
                     self._log(s, "folder_renamed", f"\"{posixpath.basename(old_rel)}\" renamed to "
                               f"\"{fo.name}\" because its content changed", path=new_rel, old_path=old_rel)
                 except MoveError as exc:
-                    self._log(s, "error", f"could not rename folder {old_rel}: {exc}", path=old_rel)
+                    self._log(s, "error", f"Could not rename folder {old_rel}: {exc}", path=old_rel)
             s.commit()
 
             folders = {fo.id: fo for fo in s.scalars(select(Folder)).all()}
@@ -746,7 +751,7 @@ class Engine:
                     res = org.move_file(s, f.id, f.rel_path, target.rel_path, f.sha256, batch)
                 except MoveError as exc:
                     failed += 1
-                    self._log(s, "error", f"could not move {f.name}: {exc}", path=f.rel_path, file_id=f.id)
+                    self._log(s, "error", f"Could not move {f.name}: {exc}", path=f.rel_path, file_id=f.id)
                     if "changed since" in str(exc):
                         self._schedule_path(f.rel_path, 0)
                     continue
@@ -755,7 +760,7 @@ class Engine:
                     f.rel_path, f.name = res.dst_rel, posixpath.basename(res.dst_rel)
                     f.folder_id = target.id
                 moved += 1
-                self._log(s, "system_move", f"{posixpath.basename(old)} -> {target.name}/",
+                self._log(s, "system_move", f"Moved {posixpath.basename(old)} to {target.name}",
                           path=res.dst_rel, old_path=old, file_id=f.id)
             s.commit()
 
@@ -763,10 +768,11 @@ class Engine:
             self._deactivate_empty_folders(s)
             for fo in s.scalars(select(Folder).where(Folder.active.is_(False))).all():
                 if org.remove_dir_if_empty(fo.rel_path):
-                    self._log(s, "folder_removed", f"removed empty folder \"{fo.name}\"", path=fo.rel_path)
+                    self._log(s, "folder_removed", f"Removed the empty folder \"{fo.name}\"", path=fo.rel_path)
             if moved or renamed:
-                self._log(s, "organized", f"organized {moved} file(s), renamed {renamed} folder(s)"
-                          + (f", {failed} failed" if failed else ""))
+                self._log(s, "organized", f"Moved {moved} file{'s' if moved != 1 else ''}"
+                          + (f" and renamed {renamed} folder{'s' if renamed != 1 else ''}" if renamed else "")
+                          + (f"; {failed} could not be moved" if failed else ""))
             m = self._metrics(s)
             s.add(Snapshot(entropy=m["entropy"], disorder=m["disorder"],
                            file_count=m["files"], folder_count=m["folders"]))
@@ -803,7 +809,7 @@ class Engine:
             # Undo means "I don't want this": stop auto-organizing until re-enabled.
             self.settings.auto_organize = False
             self.settings.save()
-            self._log(s, "undo", f"undid {len(results)} operation(s); auto-organize paused")
+            self._log(s, "undo", f"Undid {len(results)} move{'s' if len(results) != 1 else ''}. Automatic organizing is paused.")
         self._schedule_recluster()
         self._broadcast({"type": "graph_changed"})
         return {"undone": len(results), "batch_id": batch_id}
@@ -818,7 +824,7 @@ class Engine:
                 raise KeyError(file_id)
             f.pinned = pinned
             self._log(s, "pin" if pinned else "unpin",
-                      f"{f.name} {'pinned: SEFS will not move it' if pinned else 'unpinned: SEFS may organize it'}",
+                      f"{'Pinned' if pinned else 'Unpinned'} {f.name}" + (". SEFS will not move it." if pinned else ". SEFS may move it again."),
                       source="user", path=f.rel_path, file_id=f.id)
         self._schedule_recluster()
         return {"id": file_id, "pinned": pinned}
@@ -835,7 +841,7 @@ class Engine:
             f.rel_path, f.name = res.dst_rel, posixpath.basename(res.dst_rel)
             f.folder_id = f.target_folder_id = fo.id
             f.pinned = True
-            self._log(s, "user_move", f"{f.name} moved to {fo.name} by you; pinned there",
+            self._log(s, "user_move", f"You moved {f.name} to {fo.name}. SEFS will leave it there.",
                       source="user", path=f.rel_path, old_path=old, file_id=f.id)
         self._schedule_recluster()
         return {"id": file_id, "folder_id": folder_id}
@@ -854,7 +860,7 @@ class Engine:
                 f.rel_path = new_rel + f.rel_path[len(old_rel):]
             fo.rel_path, fo.name = new_rel, posixpath.basename(new_rel)
             fo.name_locked, fo.pending_name = True, None
-            self._log(s, "folder_renamed", f"folder renamed to \"{fo.name}\" by you; name kept",
+            self._log(s, "folder_renamed", f"You renamed a folder to \"{fo.name}\". SEFS keeps your name.",
                       source="user", path=new_rel, old_path=old_rel)
         self._broadcast({"type": "graph_changed"})
         return {"id": folder_id, "name": posixpath.basename(new_rel)}
@@ -912,8 +918,17 @@ def event_dict(ev: Event) -> dict:
     return {
         "id": ev.id, "kind": ev.kind, "source": ev.source, "message": ev.message,
         "path": ev.path, "old_path": ev.old_path, "file_id": ev.file_id,
-        "created_at": ev.created_at.isoformat() if ev.created_at else None,
+        "created_at": iso(ev.created_at),
     }
 
 
-__all__ = ["Engine", "event_dict"]
+def iso(dt: datetime | None) -> str | None:
+    """SQLite drops tz info; all stored times are UTC, so say so explicitly."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.isoformat()
+
+
+__all__ = ["Engine", "event_dict", "iso"]

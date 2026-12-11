@@ -25,3 +25,4 @@ workspace/
 Thumbs.db
 .vscode/
 .idea/
+*.tsbuildinfo
