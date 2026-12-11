@@ -1,16 +1,8 @@
-"""Create a messy demo workspace for SEFS.
-
-Usage:
-    python scripts/make_demo_data.py D:\\SEFS_Demo
-    python scripts/make_demo_data.py ./workspace --pdf     # also write some files as PDF
-
-File names are intentionally unhelpful (scan_001.txt, notes_final2.txt ...)
-so the grouping can only come from the content, never from the names.
-"""
+"""Test corpus: 18 short documents on 6 topics with meaningless file names,
+so any grouping the tests observe can only come from the content."""
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
 DOCS: dict[str, str] = {
@@ -117,21 +109,3 @@ def write_pdf(path: Path, text: str) -> None:
     page.insert_textbox(fitz.Rect(50, 50, 545, 790), " ".join(text.split()), fontsize=11)
     doc.save(path)
     doc.close()
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("target", type=Path)
-    ap.add_argument("--pdf", action="store_true", help="write some documents as PDF")
-    args = ap.parse_args()
-    args.target.mkdir(parents=True, exist_ok=True)
-    for name, text in DOCS.items():
-        if args.pdf and name in PDF_NAMES:
-            write_pdf(args.target / f"{name}.pdf", text)
-        else:
-            (args.target / f"{name}.txt").write_text(text, encoding="utf-8")
-    print(f"wrote {len(DOCS)} documents to {args.target.resolve()}")
-
-
-if __name__ == "__main__":
-    main()

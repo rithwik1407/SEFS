@@ -148,3 +148,10 @@ def test_semantic_layout_separates_folders(corpus):
     for i, k in enumerate(keys):
         own = np.linalg.norm(pts[i] - centers[k])
         assert all(own <= np.linalg.norm(pts[i] - c) + 1e-9 for c in centers.values())
+
+
+def test_semantic_layout_3d(corpus):
+    from sefs.intelligence import semantic_layout
+    names, _, _, x = corpus
+    pts = semantic_layout(x, [TOPIC_OF[n] for n in names], dims=3)
+    assert pts.shape == (len(names), 3) and np.abs(pts[:, 2]).max() > 0

@@ -25,12 +25,14 @@ if ($WithTransformers) {
     & .\.venv\Scripts\python.exe -m pip install sentence-transformers
 }
 
-Write-Host "Installing desktop dependencies" -ForegroundColor Cyan
+Write-Host "Installing and building the web interface" -ForegroundColor Cyan
 Push-Location desktop
 npm install
+npm run build
 Pop-Location
 
 Write-Host ""
-Write-Host "Done. Next:" -ForegroundColor Green
-Write-Host "  python scripts\make_demo_data.py D:\SEFS_Demo --pdf"
-Write-Host "  cd desktop; npm run electron:dev"
+Write-Host "Done. Start SEFS with:" -ForegroundColor Green
+Write-Host "  .\.venv\Scripts\Activate.ps1"
+Write-Host "  cd backend; python -m sefs serve"
+Write-Host "Then open http://127.0.0.1:8765 and add your files."

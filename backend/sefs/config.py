@@ -17,9 +17,14 @@ DATA_DIR_NAME = ".sefs"
 SUPPORTED_EXTENSIONS = (".pdf", ".txt", ".md")
 
 
+def default_root() -> Path:
+    """A dedicated folder in the user's home, never the home folder itself."""
+    return Path.home() / "SEFS Workspace"
+
+
 @dataclass
 class Settings:
-    root: Path = field(default_factory=lambda: Path.cwd() / "workspace")
+    root: Path = field(default_factory=lambda: default_root())
 
     # Embeddings: "auto" uses sentence-transformers when installed, otherwise
     # the built-in LSA embedder (TF-IDF + SVD) which needs no downloads.
@@ -96,7 +101,7 @@ class Settings:
     @classmethod
     def load(cls, root: str | Path | None = None, **overrides) -> "Settings":
         env_root = os.environ.get("SEFS_ROOT")
-        settings = cls(root=Path(root or env_root or Path.cwd() / "workspace"))
+        settings = cls(root=Path(root or env_root or default_root()))
         if settings.settings_file.exists():
             try:
                 stored = json.loads(settings.settings_file.read_text(encoding="utf-8"))

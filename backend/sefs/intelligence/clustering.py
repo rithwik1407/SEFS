@@ -256,7 +256,7 @@ def project_2d(x: np.ndarray, seed: int = 0) -> np.ndarray:
     return pts / span
 
 
-def semantic_layout(x: np.ndarray, keys: Sequence[Hashable], seed: int = 0) -> np.ndarray:
+def semantic_layout(x: np.ndarray, keys: Sequence[Hashable], seed: int = 0, dims: int = 2) -> np.ndarray:
     """Cluster-aware 2D layout for the map.
 
     Plain PCA of high-dimensional embeddings tends to pile groups on top of
@@ -269,7 +269,7 @@ def semantic_layout(x: np.ndarray, keys: Sequence[Hashable], seed: int = 0) -> n
     """
     n = len(x)
     if n == 0:
-        return np.zeros((0, 2))
+        return np.zeros((0, dims))
     x = l2_normalize(x)
     uniq = list(dict.fromkeys(keys))
     k = len(uniq)
@@ -278,16 +278,19 @@ def semantic_layout(x: np.ndarray, keys: Sequence[Hashable], seed: int = 0) -> n
 
     # 1) classical MDS on cosine distance between centroids
     if k == 1:
-        centers = np.zeros((1, 2))
+        centers = np.zeros((1, dims))
     elif k == 2:
-        centers = np.array([[-0.5, 0.0], [0.5, 0.0]])
+        centers = np.zeros((2, dims))
+        centers[0, 0], centers[1, 0] = -0.5, 0.5
     else:
         d = np.clip(1 - cents @ cents.T, 0, 2)
         j = np.eye(k) - np.ones((k, k)) / k
         b = -0.5 * j @ (d ** 2) @ j
         vals, vecs = np.linalg.eigh(b)
-        order = np.argsort(vals)[::-1][:2]
+        order = np.argsort(vals)[::-1][:dims]
         centers = vecs[:, order] * np.sqrt(np.maximum(vals[order], 1e-9))
+        if centers.shape[1] < dims:
+            centers = np.hstack([centers, np.zeros((k, dims - centers.shape[1]))])
         span = np.abs(centers).max() or 1.0
         centers = centers / span
 
@@ -301,12 +304,12 @@ def semantic_layout(x: np.ndarray, keys: Sequence[Hashable], seed: int = 0) -> n
         for a in range(k):
             for b_ in range(a + 1, k):
                 delta = centers[b_] - centers[a]
-                dist = float(np.hypot(*delta))
+                dist = float(np.linalg.norm(delta))
                 need = radius[a] + radius[b_] + 0.3
                 if dist < need:
                     if dist < 1e-6:
-                        delta = rng.normal(size=2)
-                        dist = float(np.hypot(*delta))
+                        delta = rng.normal(size=dims)
+                        dist = float(np.linalg.norm(delta))
                     push = (need - dist) / 2 * delta / dist
                     centers[a] -= push
                     centers[b_] += push
@@ -315,7 +318,7 @@ def semantic_layout(x: np.ndarray, keys: Sequence[Hashable], seed: int = 0) -> n
             break
 
     # 3) documents around their centre
-    out = np.zeros((n, 2))
+    out = np.zeros((n, dims))
     for ci, key in enumerate(uniq):
         members = idx[key]
         if len(members) == 1:
@@ -324,11 +327,11 @@ def semantic_layout(x: np.ndarray, keys: Sequence[Hashable], seed: int = 0) -> n
         off = x[members] - cents[ci]
         try:
             _, _, vt = np.linalg.svd(off, full_matrices=False)
-            proj = off @ vt[:2].T
-            if proj.shape[1] < 2:
-                proj = np.hstack([proj, np.zeros((len(members), 1))])
+            proj = off @ vt[:dims].T
+            if proj.shape[1] < dims:
+                proj = np.hstack([proj, np.zeros((len(members), dims - proj.shape[1]))])
         except np.linalg.LinAlgError:
-            proj = rng.normal(size=(len(members), 2))
+            proj = rng.normal(size=(len(members), dims))
         m = np.abs(proj).max() or 1.0
         out[members] = centers[ci] + proj / m * radius[ci]
 

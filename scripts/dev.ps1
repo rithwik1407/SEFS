@@ -1,11 +1,13 @@
 <#
 .SYNOPSIS
-  Run the engine and the UI side by side for development.
+  Development mode: engine + Vite dev server with hot reload (http://localhost:5173).
+  For normal use you don't need this; "python -m sefs serve" serves the built UI.
 .EXAMPLE
-  .\scripts\dev.ps1 -Root D:\SEFS_Demo
+  .\scripts\dev.ps1
+  .\scripts\dev.ps1 -Root "$HOME\Papers"
 #>
 param(
-    [Parameter(Mandatory = $true)][string]$Root,
+    [string]$Root = "$HOME\SEFS Workspace",
     [int]$Port = 8765
 )
 

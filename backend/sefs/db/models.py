@@ -80,6 +80,7 @@ class File(Base):
     pinned: Mapped[bool] = mapped_column(Boolean, default=False)         # user placed it: don't auto-move
     x: Mapped[float] = mapped_column(Float, default=0.0)                 # 2D semantic map position
     y: Mapped[float] = mapped_column(Float, default=0.0)
+    z: Mapped[float] = mapped_column(Float, default=0.0)                 # 3D map depth
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

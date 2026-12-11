@@ -79,3 +79,36 @@ def test_token_guard(workspace):
 def test_websocket_hello(client):
     with client.websocket_connect("/ws") as ws:
         assert ws.receive_json()["type"] == "hello"
+
+
+def test_upload_files_get_organized(workspace):
+    from conftest import DOCS
+    workspace.mkdir(parents=True)
+    app = create_app(fast_settings(workspace), watch=False)
+    with TestClient(app) as c:
+        names = ["scan_030", "notes_space", "x_final", "scan_013", "random", "notes_x"]
+        files = [("files", (f"{n}.txt", DOCS[n].encode(), "text/plain")) for n in names]
+        files.append(("files", ("virus.exe", b"MZ", "application/octet-stream")))
+        files.append(("files", ("..\\..\\sneaky.txt", DOCS["doc12"].encode(), "text/plain")))
+        r = c.post("/api/upload", files=files).json()["files"]
+        statuses = {f["name"]: f["status"] for f in r}
+        assert statuses["virus.exe"] == "rejected"
+        assert statuses["sneaky.txt"] == "saved"          # directories stripped
+        assert not (workspace.parent / "sneaky.txt").exists()
+        settle(c.app.state.engine, rounds=4)
+        listed = c.get("/api/files").json()
+        assert len(listed) == 7
+        folders = {f["folder"] for f in listed if f["name"] in ("scan_030.txt", "notes_space.txt", "x_final.txt")}
+        assert len(folders) == 1 and None not in folders   # the space notes ended up together
+        assert all("z" in f for f in listed)
+
+
+def test_ui_is_served_when_built(workspace, tmp_path, monkeypatch):
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    (ui / "index.html").write_text("<!doctype html><title>SEFS</title>")
+    monkeypatch.setenv("SEFS_UI_DIR", str(ui))
+    workspace.mkdir(parents=True)
+    with TestClient(create_app(fast_settings(workspace), watch=False)) as c:
+        assert "SEFS" in c.get("/").text
+        assert c.get("/api/health").json()["ok"]

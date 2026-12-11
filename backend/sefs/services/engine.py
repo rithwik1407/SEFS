@@ -663,8 +663,8 @@ class Engine:
                 f.keywords = ", ".join(kws)
             layout_keys = [f.target_folder_id if f.target_folder_id is not None else ("solo", f.id)
                            for f in files]
-            for f, (px, py) in zip(files, semantic_layout(x, layout_keys)):
-                f.x, f.y = float(px), float(py)
+            for f, (px, py, pz) in zip(files, semantic_layout(x, layout_keys, dims=3)):
+                f.x, f.y, f.z = float(px), float(py), float(pz)
 
             metrics = self._metrics(s)
             s.add(Snapshot(entropy=metrics["entropy"], disorder=metrics["disorder"],

@@ -107,3 +107,16 @@ def test_rename_dir(env):
     with db.session() as s:
         res = org.rename_dir(s, "Old", "New", "b")
     assert res.dst_rel == "New" and (root / "New" / "f.txt").exists()
+
+
+def test_old_database_gets_new_columns(tmp_path):
+    import sqlite3
+    db_path = tmp_path / "old.db"
+    con = sqlite3.connect(db_path)
+    con.execute("CREATE TABLE files (id INTEGER PRIMARY KEY, rel_path VARCHAR(1024), name VARCHAR(255))")
+    con.commit()
+    con.close()
+    db = Database(db_path)
+    cols = {r[1] for r in sqlite3.connect(db_path).execute("PRAGMA table_info(files)")}
+    assert {"z", "target_folder_id", "pinned"} <= cols
+    db.dispose()

@@ -1,8 +1,9 @@
 """Command line entry point.
 
-    python -m sefs serve    --root D:\\SEFS_Workspace
-    python -m sefs organize --root D:\\SEFS_Workspace --dry-run
-    python -m sefs search   --root D:\\SEFS_Workspace "notes about attention in transformers"
+    python -m sefs serve                      # organizes ~/SEFS Workspace, UI at http://127.0.0.1:8765
+    python -m sefs serve    --root "C:\\Users\\me\\Papers"
+    python -m sefs organize --root "C:\\Users\\me\\Papers" --dry-run
+    python -m sefs search   --root "C:\\Users\\me\\Papers" "notes about attention in transformers"
 """
 
 from __future__ import annotations
@@ -35,8 +36,14 @@ def cmd_serve(args) -> None:
 
     s = _settings(args)
     s.ensure_dirs()
-    print(f"SEFS watching {s.root}")
-    print(f"API on http://{s.host}:{s.port}  (docs: /docs)")
+    from .api.app import find_ui_dir
+
+    print(f"SEFS is organizing: {s.root}")
+    if find_ui_dir():
+        print(f"Open SEFS in your browser:  http://{s.host}:{s.port}")
+    else:
+        print("Web UI not built yet: run  npm run build  in the desktop folder")
+    print(f"API docs:                    http://{s.host}:{s.port}/docs")
     uvicorn.run(create_app(s), host=s.host, port=s.port, log_level="warning")
 
 

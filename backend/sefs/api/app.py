@@ -15,16 +15,23 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+import re
+import uuid
+
+from fastapi import (
+    FastAPI, File as FormFile, HTTPException, Query, Request, UploadFile, WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from .. import __version__
-from ..config import Settings
+from ..config import SUPPORTED_EXTENSIONS, Settings
 from ..db import Event, File, Folder, Operation, Snapshot
-from ..filesystem import to_abs
+from ..filesystem import to_abs, to_rel, unique_path
 from ..intelligence import search as semantic_search
 from ..intelligence import similar_files, similarity_edges
 from ..services import Engine, event_dict, iso
@@ -79,7 +86,7 @@ def file_dict(f: File, folders: dict[int, Folder] | None = None) -> dict:
         "target_folder_id": f.target_folder_id, "target_folder": target.name if target else None,
         "misplaced": bool(f.target_folder_id and f.target_folder_id != f.folder_id and not f.pinned),
         "similarity": round(f.folder_similarity, 4), "entropy": round(f.entropy, 4),
-        "pinned": f.pinned, "x": f.x, "y": f.y,
+        "pinned": f.pinned, "x": f.x, "y": f.y, "z": f.z,
         "processed_at": iso(f.processed_at),
     }
 
@@ -92,6 +99,29 @@ def folder_dict(fo: Folder, count: int = 0) -> dict:
         "is_fallback": fo.is_fallback, "cohesion": round(fo.cohesion, 4),
         "active": fo.active, "file_count": count,
     }
+
+
+MAX_UPLOAD_BYTES = 200 * 1024 * 1024
+_UNSAFE_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def safe_file_name(name: str) -> str:
+    """Keep the user's file name but make it valid and harmless on Windows."""
+    name = Path(name.replace("\\", "/")).name          # drop any directories
+    name = _UNSAFE_NAME.sub("_", name).strip(" .")
+    stem, ext = os.path.splitext(name)
+    return (stem[:120] or "document") + ext.lower()
+
+
+def find_ui_dir() -> Path | None:
+    """The built web UI (desktop/dist), served at / so one URL runs everything."""
+    env = os.environ.get("SEFS_UI_DIR")
+    candidates = [Path(env)] if env else []
+    candidates.append(Path(__file__).resolve().parents[3] / "desktop" / "dist")
+    for c in candidates:
+        if (c / "index.html").is_file():
+            return c
+    return None
 
 
 def open_with_os(path: Path, reveal: bool = False) -> None:
@@ -323,9 +353,11 @@ def create_app(settings: Settings | None = None, watch: bool = True) -> FastAPI:
                     continue
                 members = [f for f in files if f.target_folder_id == fid] or \
                           [f for f in files if f.folder_id == fid]
-                cx = sum(m.x for m in members) / len(members) if members else 0
-                cy = sum(m.y for m in members) / len(members) if members else 0
-                fnodes.append({**folder_dict(fo, len(members)), "x": cx, "y": cy})
+                c = len(members) or 1
+                fnodes.append({**folder_dict(fo, len(members)),
+                               "x": sum(m.x for m in members) / c,
+                               "y": sum(m.y for m in members) / c,
+                               "z": sum(m.z for m in members) / c})
         thr = min_similarity or (e.threshold_used or 0.2)
         edges = [{"source": a, "target": b, "similarity": round(sim, 4)}
                  for a, b, sim in similarity_edges(idx, k=k, min_sim=thr)]
@@ -380,6 +412,41 @@ def create_app(settings: Settings | None = None, watch: bool = True) -> FastAPI:
                      "at": iso(o.created_at)} for o in rows]
 
     # ---------- actions
+    @app.post("/api/upload")
+    async def upload(request: Request, files: list[UploadFile] = FormFile(...)):
+        """Add documents to the workspace. They land in the root folder and the
+        normal pipeline takes over: read, group, file into a semantic folder."""
+        e = eng(request)
+        incoming = e.settings.data_dir / "incoming"          # ignored by the watcher
+        incoming.mkdir(parents=True, exist_ok=True)
+        results = []
+        for up in files:
+            name = safe_file_name(up.filename or "document")
+            ext = os.path.splitext(name)[1]
+            if ext not in SUPPORTED_EXTENSIONS:
+                results.append({"name": name, "status": "rejected",
+                                "error": f"only {', '.join(SUPPORTED_EXTENSIONS)} files can be organized"})
+                continue
+            tmp = incoming / f"{uuid.uuid4().hex}{ext}"
+            size = 0
+            try:
+                with open(tmp, "wb") as out:
+                    while chunk := await up.read(1 << 20):
+                        size += len(chunk)
+                        if size > MAX_UPLOAD_BYTES:
+                            raise ValueError("file is larger than 200 MB")
+                        out.write(chunk)
+                dest = unique_path(e.root / name)
+                os.replace(tmp, dest)       # same volume: atomic, appears complete
+            except Exception as exc:
+                tmp.unlink(missing_ok=True)
+                results.append({"name": name, "status": "rejected", "error": str(exc)})
+                continue
+            rel = to_rel(e.root, dest)
+            e.submit(e._schedule_path, rel)  # don't rely on the watcher alone
+            results.append({"name": dest.name, "path": rel, "size": size, "status": "saved"})
+        return {"files": results}
+
     @app.get("/api/plan")
     def plan(request: Request):
         """Dry-run preview: what would 'organize' do right now?"""
@@ -440,4 +507,7 @@ def create_app(settings: Settings | None = None, watch: bool = True) -> FastAPI:
         finally:
             unsubscribe()
 
+    ui = find_ui_dir()
+    if ui is not None:
+        app.mount("/", StaticFiles(directory=ui, html=True), name="ui")
     return app

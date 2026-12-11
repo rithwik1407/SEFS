@@ -6,9 +6,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
-sys.path.insert(0, str(ROOT / "scripts"))
 
-from make_demo_data import DOCS, write_pdf  # noqa: E402
+from fixtures.corpus import DOCS, write_pdf  # noqa: E402
 from sefs.config import Settings  # noqa: E402
 
 TOPICS = {
