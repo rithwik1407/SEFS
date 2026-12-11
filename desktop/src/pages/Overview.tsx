@@ -20,8 +20,8 @@ function Trend({ values }: { values: number[] }) {
     <svg className="trend" viewBox={`0 0 ${w} ${h}`} role="img"
       aria-label={`Entropy went from ${values[0].toFixed(2)} to ${values[values.length - 1].toFixed(2)}`}>
       <line x1={pad} x2={w - pad} y1={y(0)} y2={y(0)} className="trend-base" />
-      <text x={w - pad} y={y(0) - 4} textAnchor="end" className="trend-tick">order</text>
-      <text x={w - pad} y={y(1) + 12} textAnchor="end" className="trend-tick">chaos</text>
+      <text x={pad} y={y(0) - 4} className="trend-tick">order</text>
+      <text x={pad} y={y(1) + 12} className="trend-tick">chaos</text>
       <path d={d} className="trend-line" />
       <circle cx={x(values.length - 1)} cy={y(values[values.length - 1])} r={4} className="trend-dot" />
     </svg>
