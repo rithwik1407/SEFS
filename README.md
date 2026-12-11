@@ -9,7 +9,7 @@ edit, rename, move or delete files, SEFS notices and keeps both sides in sync.
 
 ```
 Before                         After
-MyDocuments/                   MyDocuments/
+SEFS Workspace/                SEFS Workspace/
   scan_001.pdf                   Networks & Gradient Descent/
   notes_final2.txt                 scan_001.pdf  notes_final2.txt  draft_v3.txt
   draft_v3.txt                   Job & Interview/
@@ -19,7 +19,7 @@ MyDocuments/                   MyDocuments/
   ...                            ...
 ```
 
-The file names in the demo are deliberately meaningless. The grouping comes only from the content.
+The file names above are deliberately meaningless. The grouping comes only from the content.
 
 ## What it does
 
@@ -52,48 +52,58 @@ genuine ambiguity of documents that sit between topics. The Overview page plots 
 
 ![Overview](docs/images/overview.png)
 
+![Add files](docs/images/add-files.png)
+
 ## Quick start (Windows 11, PowerShell)
 
-Requirements: Python 3.10+ and Node.js 18+.
+Requirements: Python 3.11 or 3.12 and Node.js 18+.
 
 ```powershell
 git clone https://github.com/rithwik1407/SEFS.git
 cd SEFS
-.\scripts\setup.ps1                 # venv, Python packages, npm packages
-.\scripts\setup.ps1 -WithTransformers   # optional: better semantics (~90 MB model download on first run)
-
-# try it on a throwaway folder first
-python scripts\make_demo_data.py D:\SEFS_Demo --pdf
-
-# run the desktop app (starts the engine for you)
-cd desktop
-npm run electron:dev
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\setup.ps1 -WithTransformers     # Python packages, AI model package, builds the web UI
 ```
 
-Then choose `D:\SEFS_Demo` in **Settings > Workspace folder**.
-
-Running the pieces separately is handy while developing:
+Start SEFS:
 
 ```powershell
-# terminal 1: engine + API on http://127.0.0.1:8765 (OpenAPI docs at /docs)
 .\.venv\Scripts\Activate.ps1
 cd backend
-python -m sefs serve --root D:\SEFS_Demo
-
-# terminal 2: UI in the browser at http://localhost:5173
-cd desktop
-npm run dev
+python -m sefs serve
 ```
 
-There is also a command line for one-off runs:
-
-```powershell
-python -m sefs organize --root D:\SEFS_Demo --dry-run    # show the plan, move nothing
-python -m sefs search --root D:\SEFS_Demo "how do I prepare for interviews"
-```
+Open **http://127.0.0.1:8765** and drag your PDF or text files onto the window (or use
+**Add files**). Each file is copied into your workspace, read, and moved into a folder named
+after its content. The workspace is `C:\Users\<you>\SEFS Workspace` unless you pass
+`--root "C:\path\to\folder"` or choose another folder in **Settings**.
 
 > SEFS refuses to use a drive root or your home folder as its workspace. Point it at a dedicated
-> folder, and turn on **Preview mode** in Settings the first time you use it on real files.
+> folder, and turn on **Preview mode** in Settings the first time you use it on folders you care about.
+
+Other ways to run it:
+
+```powershell
+cd desktop; npm run electron:dev       # as a desktop window (Electron starts the engine for you)
+.\scripts\dev.ps1                       # UI development with hot reload on http://localhost:5173
+python -m sefs organize --root "C:\Users\me\Papers" --dry-run   # show the plan, move nothing
+python -m sefs search --root "C:\Users\me\Papers" "how do I prepare for interviews"
+```
+
+## The interface
+
+| Screen | What you see |
+|---|---|
+| **Map** | A 3D space you can rotate and zoom. Each document is a sphere, each folder a glowing territory around its documents; similar folders sit close together. New files fly in from the centre, files about to move pulse as wireframes, and clicking a sphere flies the camera to it. |
+| **Overview** | The entropy orb: a particle cloud coloured by folder that clusters when your files are in order and scatters when they aren't, plus the entropy trend, pending moves and recent activity. |
+| **Add files** | Drop zone with a live pipeline per file: uploading, saved, read, filed into *folder name*. You can also drop files anywhere on the window. |
+| **Folders** | 3D tilt cards per folder with a cohesion ring, the terms the name came from, and its files. Rename a folder and SEFS keeps your name. |
+| **Search** | Search by meaning, with the matching passage highlighted. |
+| **Activity** | Timeline of everything you and SEFS did, filterable. |
+| **Settings** | Workspace folder, automatic moving, preview mode, grouping strictness, model. |
+
+Night and day themes switch with a circular reveal from the theme button. Animations respect the
+system's "reduce motion" setting.
 
 ## How it works
 
@@ -110,7 +120,7 @@ python -m sefs search --root D:\SEFS_Demo "how do I prepare for interviews"
                              └───────────┬──────────────────────┬────────────┘
                                          │ SQLite (WAL)         │ WebSocket + REST
                                          ▼                      ▼
-                                   files, folders,       Electron + React UI
+                                   files, folders,       React UI (browser or Electron)
                                    chunks, journal,      (map, overview, folders,
                                    events, snapshots      search, activity, settings)
 ```
@@ -147,10 +157,10 @@ cd backend
 python -m pytest
 ```
 
-61 tests cover extraction edge cases, clustering quality on the demo corpus, folder identity
+65 tests cover extraction edge cases, clustering quality on the demo corpus, folder identity
 and hysteresis, no-overwrite moves, undo, crash recovery, user moves (including the Windows
-delete + create shape), offline changes, the REST/WebSocket API, and a live run with the real
-OS watcher.
+delete + create shape), offline changes, uploads (including rejected types and path tricks in
+file names), database upgrades, the REST/WebSocket API, and a live run with the real OS watcher.
 
 ## Project layout
 
@@ -165,11 +175,11 @@ backend/
     services/engine.py   the orchestrator
     api/app.py           FastAPI REST + WebSocket
     cli.py               serve / organize / search
-  tests/
+  tests/                 (fixtures/corpus.py holds the 18-document test corpus)
 desktop/
   electron/              main process + preload bridge
-  src/                   React UI (pages/, components/)
-scripts/                 setup, demo data
+  src/                   React UI (pages/, components/, three/ for the 3D scenes)
+scripts/                 setup and dev scripts
 docs/                    architecture, API, screenshots
 ```
 

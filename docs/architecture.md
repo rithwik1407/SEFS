@@ -8,8 +8,8 @@ changing the engine, and to answer the questions an interviewer is likely to ask
 | Process | Language | Job |
 |---|---|---|
 | Electron main | Node | Picks a free port and a random token, starts the engine, opens the window, restarts the engine if it dies (3 tries), kills its process tree on quit. |
-| Renderer | React + TS | The UI. Sandboxed, no Node APIs, context isolation on. Learns the API address and token only through `preload.cjs`. |
-| Engine | Python | `python -m sefs serve`. FastAPI on `127.0.0.1` plus the watcher and the engine thread. |
+| UI | React + TS + three.js | Served by the engine at `/` (or by Electron). In Electron it runs sandboxed with context isolation and learns the API address and token only through `preload.cjs`. |
+| Engine | Python | `python -m sefs serve`. FastAPI on `127.0.0.1` (API, WebSocket, built UI, uploads) plus the watcher and the engine thread. |
 
 The engine is a normal Python program, so it can be tested and run without Electron
 (`pytest`, `python -m sefs organize`).
@@ -131,11 +131,12 @@ what the Overview trend line shows.
 ### The map
 
 PCA of high-dimensional embeddings tends to stack groups on top of each other.
-`semantic_layout()` instead places folder centres with classical MDS on the distances between
-centroids (similar folders end up near each other), pushes centres apart until their
+`semantic_layout(dims=3)` instead places folder centres with classical MDS on the distances
+between centroids (similar folders end up near each other), pushes centres apart until their
 territories don't overlap, and places each document around its centre using its offset from the
-centroid along the group's two main directions. The UI does a final collision pass so every dot
-stays clickable.
+centroid along the group's three main directions. The browser renders this with three.js:
+spheres for documents, translucent shells for folders, nearest-neighbour edges, orbit controls,
+and smooth interpolation whenever positions change.
 
 ## 5. Filesystem safety
 
@@ -163,6 +164,14 @@ PENDING ──▶ COMMITTED ──▶ UNDONE
 `recover()` runs at start-up: a `PENDING` move whose destination exists and source doesn't is
 `COMMITTED`; the reverse is `ROLLED_BACK`; an interrupted cross-device copy with identical
 content drops the copy.
+
+### Uploads
+
+`POST /api/upload` streams each file into `.sefs/incoming/` (ignored by the watcher) under a
+random name, then renames it into the workspace root in one step, so the pipeline never sees a
+half-written file. File names are reduced to their last component and cleaned of characters
+Windows rejects; only PDF/TXT/MD are accepted, up to 200 MB each. From there the normal pipeline
+takes over, and the UI follows each file through the activity events.
 
 ### Self-event filter
 

@@ -13,23 +13,27 @@
 - [x] Detection of user moves, renames, deletions, edits (including the Windows delete + create shape)
 - [x] Reconciliation scan at start-up and every 5 minutes
 - [x] REST API, WebSocket live updates, token auth, CLI
-- [x] Desktop UI: semantic map, overview, folders, search, activity, settings, inspector
+- [x] Web UI served by the engine itself (one URL, no separate dev server)
+- [x] 3D semantic map (three.js), 3D entropy orb, tilt cards, night/day themes, animated transitions
+- [x] Upload from the browser (drag anywhere or Add files) with live per-file progress
+- [x] Forward-only database migrations for upgraded workspaces
 - [x] Electron shell that runs the engine
-- [x] 61 automated tests (unit, integration, live watcher, API)
+- [x] 65 automated tests (unit, integration, live watcher, API, uploads)
 
 ## Verified
 
 | Check | How | Result |
 |---|---|---|
-| Backend test suite | `python -m pytest` on Linux, Python 3.13 | 61 passed |
+| Backend test suite | `python -m pytest` on Linux, Python 3.13 | 65 passed |
 | Clustering on the demo corpus (lexical backend) | 18 docs, 6 topics | all 6 topics recovered |
 | UI build | `tsc -b`, `vite build` | no errors |
-| UI against a live engine | headless Chromium | map, inspector, overview, folders, search, settings render; new file appears and is moved live |
+| UI against a live engine | headless Chromium (software WebGL) | 18 files uploaded through the page were filed into 6 folders; 3D map, orb, folders, inspector, search, both themes render with no console errors |
+| Engine start on Windows 11 | user's laptop | `python -m sefs serve` started and loaded the transformer model |
 
 ## Not verified yet (do these on the Windows machine)
 
 - [ ] Run the test suite on Windows 11 (`ReadDirectoryChangesW` watcher, `os.rename` semantics, `os.startfile`)
-- [ ] Transformer backend end to end (`pip install sentence-transformers`, then Settings > Model)
+- [ ] Grouping quality with the transformer model on real documents
 - [ ] `npm run electron:dev` and the packaged installer (`npm run dist`)
 - [ ] Moves of files open in Word/Acrobat (expected: "file is locked", retried later)
 - [ ] Workspace on a USB drive / exFAT (no hard links; the code falls back to checked rename)
@@ -42,6 +46,7 @@
 4. Bundle Python with the installer (PyInstaller or embedded Python) so users don't need a Python install.
 5. Optional LLM folder names, behind a setting, never involved in grouping.
 6. DOCX and PPTX extraction.
+7. Split the three.js bundle (lazy-load the 3D scenes) to cut first-load size.
 
 ## Known issues
 

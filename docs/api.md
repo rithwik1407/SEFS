@@ -9,7 +9,7 @@ WebSocket).
 | GET | `/api/health` | liveness |
 | GET | `/api/status` | engine state, model, watcher, threshold in use, metrics |
 | GET / PUT | `/api/settings` | read / change settings (`auto_threshold: true` resets the threshold to automatic) |
-| PUT | `/api/workspace` | switch to another workspace folder (`{"root": "D:\\Docs"}`) |
+| PUT | `/api/workspace` | switch to another workspace folder (`{"root": "C:\\Users\\me\\Papers"}`) |
 | GET | `/api/files?folder_id=&status=` | documents |
 | GET | `/api/files/{id}` | one document plus its most similar documents |
 | GET | `/api/files/{id}/text` | extracted text |
@@ -21,6 +21,7 @@ WebSocket).
 | PATCH | `/api/folders/{id}` | `{"name": "..."}`; renames on disk and locks the name |
 | GET | `/api/graph` | files with 2D positions, folders, nearest-neighbour edges |
 | GET | `/api/search?q=&limit=&ext=` | semantic search with best passage and page |
+| POST | `/api/upload` | multipart `files`: adds PDF/TXT/MD files to the workspace root, where the pipeline picks them up |
 | GET | `/api/plan` | moves and renames the next organize would make |
 | POST | `/api/organize` | apply the plan now |
 | POST | `/api/recluster` | regroup now |
